@@ -19,7 +19,7 @@
 : "${LOCKDIR:=/Volumes/Data/nfs-locks}"          # parley.files.lockDirectory of the server
 : "${MAC_IP:=192.168.252.1}"                     # the server's address as the VM sees it
 M2=$HOME/.m2/repository/us/bringardner/parley
-: "${CP:=$M2/parley-files/2.0.0-SNAPSHOT/parley-files-2.0.0-SNAPSHOT.jar:$M2/parley-core/2.0.0-SNAPSHOT/parley-core-2.0.0-SNAPSHOT.jar:$M2/parley-io/2.0.0-SNAPSHOT/parley-io-2.0.0-SNAPSHOT.jar}"
+: "${CP:=$M2/parley-files/2.0.1-SNAPSHOT/parley-files-2.0.1-SNAPSHOT.jar:$M2/parley-core/2.0.1-SNAPSHOT/parley-core-2.0.1-SNAPSHOT.jar:$M2/parley-io/2.0.1-SNAPSHOT/parley-io-2.0.1-SNAPSHOT.jar}"
 : "${STATE_DIR:=/Volumes/Data/nfs-state}"       # parley.nfs.stateDir of the server (F: is a delegation given?)
 : "${CLIENT_EXEC:=multipass exec $VM --}"        # how a command runs in the VM
 
