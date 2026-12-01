@@ -101,7 +101,7 @@ public class Attributes {
 
 	/**
 	 * @param domain the domain of owner names (owner@domain), which clients must agree on
-	 * @param idMap owners whose names are in it are sent as their uid numbers; null for none
+	 * @param numbers owners whose names are in it are sent as their uid numbers; null for none
 	 * @param leaseSeconds the lease_time attribute
 	 * @param maxRead the most a READ returns
 	 * @param maxWrite the most a WRITE takes
