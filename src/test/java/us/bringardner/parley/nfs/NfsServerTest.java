@@ -1073,7 +1073,7 @@ public class NfsServerTest {
 		assertEquals(List.of(), known.undeclared(KnownSettings.settingConstants(NfsServer.class)));
 		// the names a deployment sets
 		assertEquals(List.of(), known.undeclared(List.of("parley.nfs.configFile", "parley.nfs.export", "parley.nfs.idmap",
-				"parley.nfs.anonymous", "parley.nfs.authenticationProvider", "parley.nfs.userFile")));
+				"parley.nfs.anonymous", "parley.nfs.authenticationProvider", "parley.nfs.file")));
 		// and a misspelled one is found
 		assertEquals(List.of("parley.nfs.exprot"), known.undeclared(List.of("parley.nfs.exprot")));
 	}

@@ -1,6 +1,6 @@
 # The settings parley-nfs reads, for the servers' start-up check (parley-net's KnownSettings:
 # the format is described there). Add a name here when code here starts reading it.
-# The server's prefix, so the framework's names (authenticationProvider, userFile, ...) are known under it
+# The server's prefix, so the framework's names (authenticationProvider, file, ...) are known under it
 prefix parley.nfs
 parley.nfs.configFile
 parley.nfs.port
