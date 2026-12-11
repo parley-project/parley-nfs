@@ -121,7 +121,7 @@ public class IdNumbers {
 				int count = 0;
 				Set<ParleyPrincipal> all = registry.findByAttribute(UID, Long.toString(uid));
 				for (ParleyPrincipal p : all) {
-					if( !p.isGroup() ) {
+					if( p.getKind() == UserRegistry.Kind.USER ) {
 						found = p;
 						count++;
 					}
@@ -145,7 +145,7 @@ public class IdNumbers {
 		}
 		try {
 			ParleyPrincipal p = registry.findPrincipal(name);
-			if( p == null || p.isGroup() != group ) {
+			if( p == null || p.getKind() != (group ? UserRegistry.Kind.GROUP : UserRegistry.Kind.USER) ) {
 				return null;
 			}
 			Object v = p.getAttribute(attribute);

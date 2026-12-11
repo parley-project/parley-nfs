@@ -250,7 +250,7 @@ public class AclPolicy {
 		try {
 			Set<String> names = new HashSet<String>();
 			for (ParleyPrincipal p : registry.findByAttribute(attribute, number)) {
-				if( p.isGroup() == groups ) {
+				if( p.getKind() == (groups ? UserRegistry.Kind.GROUP : UserRegistry.Kind.USER) ) {
 					names.add(p.getName());
 				}
 			}
