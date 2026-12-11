@@ -19,7 +19,7 @@
 #   LOCKDIR      parley.files.lockDirectory
 #   JAVA         the java command                                       (default: java on the PATH)
 #
-# Needs the parley jars in ~/.m2 (parley-net, -iam, -files, -core, -io) installed from release-2.0.0.
+# Needs the parley jars in ~/.m2 (parley-net, -iam, -files, -core, -io) installed from master.
 # The classpath is worked out once with maven and kept in target/classpath.txt.
 #
 # Examples:
