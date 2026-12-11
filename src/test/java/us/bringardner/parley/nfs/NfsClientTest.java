@@ -47,7 +47,6 @@ import us.bringardner.parley.files.FileSource;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.permission.BasicParleyPermission;
 import us.bringardner.parley.iam.permission.StandardPermissions;
-import us.bringardner.parley.iam.registry.BasicUserRegistry;
 import us.bringardner.parley.files.FileSourceUser;
 import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 import us.bringardner.parley.nfs.client.NfsClient;
@@ -416,7 +415,7 @@ public class NfsClientTest {
 			assertTrue(root.setExecutable(true, false));
 			assertTrue(root.setReadable(true, false));
 			Export export = new Export("test", root, false);
-			BasicUserRegistry registry = new BasicUserRegistry(1000);
+			SteppedRegistry registry = new SteppedRegistry(1000);
 			for (String name : new String[] {"tony", "pat"}) {
 				ParleyPrincipal u = registry.createUser(name);
 				registry.grant(u, new BasicParleyPermission(StandardPermissions.READ, export.getId()));

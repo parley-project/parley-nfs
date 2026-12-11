@@ -44,7 +44,6 @@ import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.permission.BasicParleyPermission;
 import us.bringardner.parley.iam.permission.StandardPermissions;
-import us.bringardner.parley.iam.registry.BasicUserRegistry;
 import us.bringardner.parley.nfs.TestClient.Ops;
 import us.bringardner.parley.nfs.TestClient.Result;
 import us.bringardner.parley.nfs.protocol.Nfs4;
@@ -91,7 +90,7 @@ public class PrincipalNumbersTest {
 
 	@Test
 	public void aUidIsTheUserWhoseAttributeItIs(@TempDir Path tmp) throws Exception {
-		BasicUserRegistry registry = new BasicUserRegistry(1000);
+		SteppedRegistry registry = new SteppedRegistry(1000);
 		registry.setAttribute(registry.createUser("tony"), "uid", "2000");
 		registry.setAttribute(registry.createUser("pat"), "uid", "2001");
 		registry.createUser("noid");
@@ -151,7 +150,7 @@ public class PrincipalNumbersTest {
 		String owner = root.getOwner().getName();
 		String group = root.getGroup().getName();
 
-		BasicUserRegistry registry = new BasicUserRegistry(1000);
+		SteppedRegistry registry = new SteppedRegistry(1000);
 		// the caller is named so that it can't be the user who owns the files (that is tony on a Mac)
 		for (String name : new String[] {"caller", owner}) {
 			ParleyPrincipal u = registry.createUser(name);

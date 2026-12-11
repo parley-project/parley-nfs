@@ -41,7 +41,6 @@ import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.permission.BasicParleyPermission;
 import us.bringardner.parley.iam.permission.StandardPermissions;
-import us.bringardner.parley.iam.registry.BasicUserRegistry;
 import us.bringardner.parley.nfs.TestClient.Ops;
 import us.bringardner.parley.nfs.TestClient.Result;
 import us.bringardner.parley.nfs.protocol.Nfs4;
@@ -53,7 +52,7 @@ public class RootFolderTest {
 
 	private MemoryFileSourceFactory mem;
 	private NfsServer server;
-	private BasicUserRegistry registry;
+	private SteppedRegistry registry;
 	private final List<TestClient> clients = new ArrayList<TestClient>();
 
 	@AfterEach
@@ -85,8 +84,8 @@ public class RootFolderTest {
 	}
 
 	/** users: tony (uid 1000, root home/tony), bob (1001, no root), eve (1002, root ../x), amy (1003, root nowhere) */
-	private BasicUserRegistry users(Export... exports) throws Exception {
-		BasicUserRegistry r = new BasicUserRegistry(1000);
+	private SteppedRegistry users(Export... exports) throws Exception {
+		SteppedRegistry r = new SteppedRegistry(1000);
 		String[][] list = {{"tony", "1000", "/home/tony/"}, {"bob", "1001", null}, {"eve", "1002", "home/../x"},
 			{"amy", "1003", "nowhere"}};
 		for (String[] u : list) {

@@ -54,7 +54,6 @@ import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.permission.BasicParleyPermission;
 import us.bringardner.parley.iam.permission.StandardPermissions;
-import us.bringardner.parley.iam.registry.BasicUserRegistry;
 import us.bringardner.parley.nfs.TestClient.Ops;
 import us.bringardner.parley.nfs.TestClient.Result;
 import us.bringardner.parley.nfs.protocol.Nfs4;
@@ -1009,7 +1008,7 @@ public class NfsServerTest {
 		root = mem.createFileSource("/export");
 		root.mkdirs();
 		Export export = new Export("test", root, false);
-		BasicUserRegistry registry = new BasicUserRegistry(1000);
+		SteppedRegistry registry = new SteppedRegistry(1000);
 		ParleyPrincipal tony = registry.createUser("tony");
 		registry.grant(tony, new BasicParleyPermission(StandardPermissions.READ, export.getId()));
 		registry.createUser("pat");
@@ -1086,7 +1085,7 @@ public class NfsServerTest {
 		root = mem.createFileSource("/export");
 		assertTrue(root.mkdirs());
 		List<String> told = new ArrayList<String>();
-		Authorizer a = new Authorizer(new BasicUserRegistry(1000), null, null, "test", 60000, told::add);
+		Authorizer a = new Authorizer(new SteppedRegistry(1000), null, null, "test", 60000, told::add);
 		Export export = new Export("test", root, false);
 		for (int i = 0; i < 3; i++) {
 			try {
@@ -1220,7 +1219,7 @@ public class NfsServerTest {
 		mem.connect(new Properties());
 		Export docs = new Export("docs", makeExportRoot("/docs"), false);
 		Export media = new Export("media", makeExportRoot("/media"), false);
-		BasicUserRegistry registry = new BasicUserRegistry(1000);
+		SteppedRegistry registry = new SteppedRegistry(1000);
 		ParleyPrincipal tony = registry.createUser("tony");
 		registry.grant(tony, new BasicParleyPermission(StandardPermissions.READ, docs.getId()));
 		server = new NfsServer("test.nfs.hide", 0);

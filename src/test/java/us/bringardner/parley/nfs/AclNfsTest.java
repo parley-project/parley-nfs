@@ -51,7 +51,6 @@ import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.permission.BasicParleyPermission;
 import us.bringardner.parley.iam.permission.StandardPermissions;
-import us.bringardner.parley.iam.registry.BasicUserRegistry;
 import us.bringardner.parley.nfs.TestClient.Ops;
 import us.bringardner.parley.nfs.TestClient.Result;
 import us.bringardner.parley.nfs.protocol.Nfs4;
@@ -83,7 +82,7 @@ public class AclNfsTest {
 	private MemoryFileSourceFactory mem;
 	private FileSource root;
 	private Export export;
-	private BasicUserRegistry registry;
+	private SteppedRegistry registry;
 	private NfsServer server;
 	private final List<TestClient> clients = new ArrayList<TestClient>();
 	private final List<String> properties = new ArrayList<String>();
@@ -127,7 +126,7 @@ public class AclNfsTest {
 					: us.bringardner.parley.files.FileSourceFactory.getDefaultFactory().createFileSource(localFolder.toString());
 			assertTrue(root.mkdirs() || root.exists());
 			export = new Export("test", root, false);
-			registry = new BasicUserRegistry(1000);
+			registry = new SteppedRegistry(1000);
 			ParleyPrincipal staff = registry.createGroup("staff");
 			for (String name : rootName == null ? new String[] {"tony", "pat", "bob", "carol"} : new String[] {"tony", "pat", "bob", "carol", rootName}) {
 				ParleyPrincipal u = registry.createUser(name);

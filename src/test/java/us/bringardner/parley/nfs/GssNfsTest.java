@@ -70,7 +70,6 @@ import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.permission.BasicParleyPermission;
 import us.bringardner.parley.iam.permission.StandardPermissions;
-import us.bringardner.parley.iam.registry.BasicUserRegistry;
 import us.bringardner.parley.nfs.TestClient.Ops;
 import us.bringardner.parley.nfs.protocol.Nfs4;
 import us.bringardner.parley.nfs.rpc.RecordMarkingDecoder;
@@ -131,7 +130,7 @@ public class GssNfsTest {
 		properties.add(name);
 	}
 
-	private void start(String sec, BasicUserRegistry registryOrNull) throws Exception {
+	private void start(String sec, SteppedRegistry registryOrNull) throws Exception {
 		mem = new MemoryFileSourceFactory();
 		mem.connect(new Properties());
 		FileSource root = mem.createFileSource("/export");
@@ -529,7 +528,7 @@ public class GssNfsTest {
 
 	@Test
 	public void theUserIsThePrincipalWithoutItsRealm() throws Exception {
-		BasicUserRegistry registry = new BasicUserRegistry(1000);
+		SteppedRegistry registry = new SteppedRegistry(1000);
 		start("krb5", registry);
 		ParleyPrincipal alice = registry.createUser("alice");
 		registry.grant(alice, new BasicParleyPermission(StandardPermissions.READ, export.getId()));
