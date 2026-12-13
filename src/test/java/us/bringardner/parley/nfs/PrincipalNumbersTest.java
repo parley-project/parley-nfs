@@ -88,6 +88,39 @@ public class PrincipalNumbersTest {
 
 	// ------------------------------------------------------------------ IdNumbers
 
+	/** An answer, "there is none" included, is kept until it expires or clear() is called. */
+	@Test
+	public void answersAreKeptUntilClear() throws Exception {
+		SteppedRegistry registry = new SteppedRegistry(1000);
+		registry.setAttribute(registry.createUser("tony"), "uid", "2000");
+		IdNumbers numbers = new IdNumbers(registry, null, 60_000);
+		assertEquals(Long.valueOf(2000), numbers.uid("tony"));
+		assertNull(numbers.uid("late"), "no such user yet");
+		assertNull(numbers.user(2001));
+
+		registry.setAttribute(registry.createUser("late"), "uid", "2001");
+		registry.setAttribute(registry.findPrincipal("tony"), "uid", "3000");
+		assertEquals(Long.valueOf(2000), numbers.uid("tony"), "the answer found first is kept");
+		assertNull(numbers.uid("late"), "that there was none is kept too");
+		assertNull(numbers.user(2001));
+
+		numbers.clear();
+		assertEquals(Long.valueOf(3000), numbers.uid("tony"));
+		assertEquals(Long.valueOf(2001), numbers.uid("late"));
+		assertEquals("late", numbers.user(2001));
+	}
+
+	/** With no time to keep an answer, every call asks the registry again. */
+	@Test
+	public void nothingIsKeptWithoutTime() throws Exception {
+		SteppedRegistry registry = new SteppedRegistry(1000);
+		registry.setAttribute(registry.createUser("tony"), "uid", "2000");
+		IdNumbers numbers = new IdNumbers(registry, null, 0);
+		assertEquals(Long.valueOf(2000), numbers.uid("tony"));
+		registry.setAttribute(registry.findPrincipal("tony"), "uid", "3000");
+		assertEquals(Long.valueOf(3000), numbers.uid("tony"));
+	}
+
 	@Test
 	public void aUidIsTheUserWhoseAttributeItIs(@TempDir Path tmp) throws Exception {
 		SteppedRegistry registry = new SteppedRegistry(1000);

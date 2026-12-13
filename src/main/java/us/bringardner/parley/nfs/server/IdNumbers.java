@@ -24,10 +24,10 @@
  */
 package us.bringardner.parley.nfs.server;
 
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
+import us.bringardner.parley.core.cache.ExpiringCache;
 import us.bringardner.parley.iam.ParleyPrincipal;
 import us.bringardner.parley.iam.UserRegistry;
 import us.bringardner.parley.iam.UserRegistryUnavailableException;
@@ -49,22 +49,14 @@ public class IdNumbers {
 	public static final String UID = "uid";
 	public static final String GID = "gid";
 
-	private static final Object NONE = new Object();
+	/** At most this many answers are kept; past it the one used least recently is dropped. */
+	private static final int MAX_CACHED = 10_000;
 
 	private final UserRegistry registry;
 	private final IdMap idMap;
-	private final long cacheMillis;
-	private final Map<String, Cached> cache = new ConcurrentHashMap<String, Cached>();
-
-	private static final class Cached {
-		final Object value;
-		final long until;
-
-		Cached(Object value, long until) {
-			this.value = value;
-			this.until = until;
-		}
-	}
+	private final long cacheNanos;
+	/** Long for a uid or gid, String for a user name; a null value is kept too: there is none. */
+	private final ExpiringCache<String, Object> cache = new ExpiringCache<>(MAX_CACHED);
 
 	/**
 	 * @param registry the user registry, null for none
@@ -74,7 +66,7 @@ public class IdNumbers {
 	public IdNumbers(UserRegistry registry, IdMap idMap, long cacheMillis) {
 		this.registry = registry;
 		this.idMap = idMap;
-		this.cacheMillis = cacheMillis;
+		this.cacheNanos = TimeUnit.MILLISECONDS.toNanos(cacheMillis);
 	}
 
 	/** @return true if there is a registry or an id map, so some number may be known */
@@ -84,27 +76,18 @@ public class IdNumbers {
 
 	/** @return the uid of a user: its {@value #UID} attribute, else the id map's, null for none */
 	public Long uid(String userName) {
-		Object c = cached("u|"+userName);
-		if( c == null ) {
-			Long ret = null;
+		return (Long) kept("u|"+userName, k -> {
 			Long fromRegistry = number(userName, UID, false);
 			if( fromRegistry != null ) {
-				ret = fromRegistry;
-			} else if( idMap != null ) {
-				ret = idMap.uid(userName);
+				return fromRegistry;
 			}
-			c = keep("u|"+userName, ret);
-		}
-		return c == NONE ? null : (Long) c;
+			return idMap == null ? null : idMap.uid(userName);
+		});
 	}
 
 	/** @return the gid of a group: its {@value #GID} attribute, null for none */
 	public Long gid(String groupName) {
-		Object c = cached("g|"+groupName);
-		if( c == null ) {
-			c = keep("g|"+groupName, number(groupName, GID, true));
-		}
-		return c == NONE ? null : (Long) c;
+		return (Long) kept("g|"+groupName, k -> number(groupName, GID, true));
 	}
 
 	/**
@@ -113,8 +96,7 @@ public class IdNumbers {
 	 * @throws UserRegistryUnavailableException if the registry can't answer now (nothing is kept)
 	 */
 	public String user(long uid) throws UserRegistryUnavailableException {
-		Object c = cached("n|"+uid);
-		if( c == null ) {
+		return (String) keptOrFail("n|"+uid, k -> {
 			String ret = null;
 			if( registry != null ) {
 				ParleyPrincipal found = null;
@@ -133,9 +115,17 @@ public class IdNumbers {
 			if( ret == null && idMap != null ) {
 				ret = idMap.userName(uid);
 			}
-			c = keep("n|"+uid, ret);
-		}
-		return c == NONE ? null : (String) c;
+			return ret;
+		});
+	}
+
+	private Object kept(String key, ExpiringCache.Loader<String, Object, RuntimeException> load) {
+		return cache.get(key, cacheNanos, cacheNanos, load);
+	}
+
+	private Object keptOrFail(String key, ExpiringCache.Loader<String, Object, UserRegistryUnavailableException> load)
+			throws UserRegistryUnavailableException {
+		return cache.get(key, cacheNanos, cacheNanos, load);
 	}
 
 	/** The attribute of a principal as a number, null when it has none (or the registry can't say now). */
@@ -159,24 +149,6 @@ public class IdNumbers {
 		} catch (UserRegistryUnavailableException | NumberFormatException e) {
 			return null;
 		}
-	}
-
-	private Object cached(String key) {
-		Cached c = cache.get(key);
-		return c != null && c.until >= System.currentTimeMillis() ? c.value : null;
-	}
-
-	private Object keep(String key, Object value) {
-		Object v = value == null ? NONE : value;
-		if( cache.size() > 10000 ) {
-			long now = System.currentTimeMillis();
-			cache.values().removeIf(x -> x.until < now);
-			if( cache.size() > 10000 ) {
-				cache.clear();
-			}
-		}
-		cache.put(key, new Cached(v, System.currentTimeMillis()+cacheMillis));
-		return v;
 	}
 
 	/** Forget the answers kept (the registry or id map changed). */

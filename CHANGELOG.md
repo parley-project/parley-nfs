@@ -2,6 +2,10 @@
 
 ## parley-nfs 2.0.0 (unreleased)
 
+### Changed (2026-12-12: Authorizer and IdNumbers use the shared ExpiringCache)
+
+- The kept answers of `Authorizer` (permission answers, and who a caller is) and of `IdNumbers` (uid, gid and user name) now use `us.bringardner.parley.core.cache.ExpiringCache`. The time an answer is kept is still `cacheMillis`, at most 10,000 answers are kept for each kind, and an answer that said the registry was unavailable is still not kept. When the limit is reached the answer used least recently is dropped; before, the expired ones were pruned and then everything was dropped at once. The time is the monotonic clock, so a change to the system time no longer shifts it, and `clear()` also drops an answer that was being read while it ran.
+
 ### Changed (2026-11-22: the client's I/O sizes and unstable writes, D106)
 
 - **One READ or WRITE is as big as the server allows, up to 1 MiB (`NfsClient.MAX_IO`), not 32 KiB.** The client reads the

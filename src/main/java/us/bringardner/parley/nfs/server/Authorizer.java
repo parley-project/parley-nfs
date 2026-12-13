@@ -25,9 +25,9 @@
 package us.bringardner.parley.nfs.server;
 
 import java.net.InetAddress;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+import us.bringardner.parley.core.cache.ExpiringCache;
 
 import us.bringardner.parley.iam.AuthenticationResult;
 import us.bringardner.parley.iam.AuthorizationResult;
@@ -72,19 +72,11 @@ public class Authorizer {
 	private final IdNumbers numbers;
 	private final String anonymous;
 	private final String serverName;
-	private final long cacheMillis;
+	private final long cacheNanos;
 	private final java.util.function.Consumer<String> refusals;
-	private final Map<String, Entry> cache = new ConcurrentHashMap<String, Entry>();
-
-	private static final class Entry {
-		final AuthorizationResult result;
-		final long until;
-
-		Entry(AuthorizationResult result, long until) {
-			this.result = result;
-			this.until = until;
-		}
-	}
+	/** At most this many answers are kept for each kind; past it the one used least recently is dropped. */
+	private static final int MAX_CACHED = 10_000;
+	private final ExpiringCache<String, AuthorizationResult> cache = new ExpiringCache<>(MAX_CACHED);
 
 	/**
 	 * @param registry the user registry, null for no checks
@@ -108,7 +100,7 @@ public class Authorizer {
 		this.numbers = numbers;
 		this.anonymous = anonymous;
 		this.serverName = serverName;
-		this.cacheMillis = cacheMillis;
+		this.cacheNanos = TimeUnit.MILLISECONDS.toNanos(cacheMillis);
 	}
 
 	public boolean isChecking() {
@@ -126,37 +118,25 @@ public class Authorizer {
 		}
 		String permission = write ? StandardPermissions.WRITE : StandardPermissions.READ;
 		String key = export.getName()+"|"+caller.getStateKey()+"|"+permission+"|"+client;
-		long now = System.currentTimeMillis();
-		Entry e = cache.get(key);
-		if( e == null || e.until < now ) {
-			AuthorizationResult r = decide(export, caller, client, localPort, permission);
-			e = new Entry(r, now+cacheMillis);
-			if( refusals != null && !r.isAllowed() ) {
-				refusals.accept("Refused "+permission+" on "+export.getName()+" to "+caller+" from "+client+": "+r.getReason());
+		ExpiringCache.Kept<AuthorizationResult> kept = cache.get(key);
+		AuthorizationResult result;
+		if( kept != null ) {
+			result = kept.value();
+		} else {
+			long generation = cache.generation();
+			result = decide(export, caller, client, localPort, permission);
+			if( refusals != null && !result.isAllowed() ) {
+				refusals.accept("Refused "+permission+" on "+export.getName()+" to "+caller+" from "+client+": "+result.getReason());
 			}
-			if( r.getStatus() != AuthorizationResult.Status.UNAVAILABLE ) {
-				if( cache.size() > 10000 ) {
-					prune(now);
-				}
-				cache.put(key, e);
-			}
-		}
-		if( e.result.getStatus() == AuthorizationResult.Status.UNAVAILABLE ) {
-			throw new Nfs4Exception(us.bringardner.parley.nfs.protocol.Nfs4.NFS4ERR_DELAY, e.result.getReason());
-		}
-		if( !e.result.isAllowed() ) {
-			throw new Nfs4Exception(us.bringardner.parley.nfs.protocol.Nfs4.NFS4ERR_ACCESS, e.result.getReason());
-		}
-	}
-
-	private void prune(long now) {
-		for (Iterator<Entry> i = cache.values().iterator(); i.hasNext();) {
-			if( i.next().until < now ) {
-				i.remove();
+			if( result.getStatus() != AuthorizationResult.Status.UNAVAILABLE ) {
+				cache.put(key, result, cacheNanos, generation);
 			}
 		}
-		if( cache.size() > 10000 ) {
-			cache.clear();
+		if( result.getStatus() == AuthorizationResult.Status.UNAVAILABLE ) {
+			throw new Nfs4Exception(us.bringardner.parley.nfs.protocol.Nfs4.NFS4ERR_DELAY, result.getReason());
+		}
+		if( !result.isAllowed() ) {
+			throw new Nfs4Exception(us.bringardner.parley.nfs.protocol.Nfs4.NFS4ERR_ACCESS, result.getReason());
 		}
 	}
 
@@ -237,17 +217,7 @@ public class Authorizer {
 		}
 	}
 
-	private static final class IdEntry {
-		final Identity identity;
-		final long until;
-
-		IdEntry(Identity identity, long until) {
-			this.identity = identity;
-			this.until = until;
-		}
-	}
-
-	private final Map<String, IdEntry> identities = new ConcurrentHashMap<String, IdEntry>();
+	private final ExpiringCache<String, Identity> identities = new ExpiringCache<>(MAX_CACHED);
 
 	/**
 	 * Who the caller is, for checking an access control list. Without a registry the user is the
@@ -256,12 +226,10 @@ public class Authorizer {
 	 * @throws Nfs4Exception NFS4ERR_DELAY if the registry is unavailable
 	 */
 	public Identity identity(Caller caller, InetAddress client) throws Nfs4Exception {
-		String key = caller.getStateKey()+"|"+client;
-		long now = System.currentTimeMillis();
-		IdEntry e = identities.get(key);
-		if( e != null && e.until >= now ) {
-			return e.identity;
-		}
+		return identities.get(caller.getStateKey()+"|"+client, cacheNanos, cacheNanos, k -> findIdentity(caller));
+	}
+
+	private Identity findIdentity(Caller caller) throws Nfs4Exception {
 		String name;
 		try {
 			name = userName(caller);
@@ -291,12 +259,7 @@ public class Authorizer {
 				throw new Nfs4Exception(us.bringardner.parley.nfs.protocol.Nfs4.NFS4ERR_DELAY, ex.getMessage());
 			}
 		}
-		Identity id = new Identity(name, caller.getUid(), gids, groups, root);
-		if( identities.size() > 10000 ) {
-			identities.values().removeIf(x -> x.until < now);
-		}
-		identities.put(key, new IdEntry(id, now+cacheMillis));
-		return id;
+		return new Identity(name, caller.getUid(), gids, groups, root);
 	}
 
 	/**
