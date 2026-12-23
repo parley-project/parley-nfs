@@ -25,6 +25,7 @@
 package us.bringardner.parley.nfs.server;
 
 import java.io.Closeable;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -37,9 +38,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import us.bringardner.parley.core.NamedExecutors;
+import us.bringardner.parley.core.hub.Hub;
+import us.bringardner.parley.core.hub.HubConnection;
+import us.bringardner.parley.core.hub.HubProcessor;
+import us.bringardner.parley.core.hub.Hubs;
+import us.bringardner.parley.net.nio.FrameHubDecoder;
 import us.bringardner.parley.net.nio.INioConnection;
-import us.bringardner.parley.net.nio.INioHandler;
-import us.bringardner.parley.net.nio.NioClient;
 import us.bringardner.parley.nfs.protocol.Nfs4;
 import us.bringardner.parley.nfs.protocol.Nfs4Errors;
 import us.bringardner.parley.nfs.rpc.RecordMarkingDecoder;
@@ -52,7 +56,7 @@ import us.bringardner.parley.nfs.server.StateManager.DelegationState;
 
 /**
  * The server's calls to its clients (RFC 7530 section 20): CB_NULL to find out that a client's callback
- * address works, and CB_RECALL to take a delegation back. They go over parley-net's {@link NioClient}, a
+ * address works, and CB_RECALL to take a delegation back. They go over a {@link Hub}, a
  * connection for each call, in a thread of their own, so a client that doesn't answer holds up nobody
  * (decisions D44 to D47 and D56).
  * <p>
@@ -67,7 +71,7 @@ public class Delegations implements Closeable {
 	private static final int RECORD_LIMIT = 64*1024;
 
 	private final NfsServer server;
-	private final NioClient client;
+	private final Hub hub;
 	private final ExecutorService executor;
 	private final AtomicInteger xids = new AtomicInteger((int) System.nanoTime());
 	/** the calls on back channels waiting for their reply, by xid */
@@ -79,8 +83,7 @@ public class Delegations implements Closeable {
 	public Delegations(NfsServer server) {
 		this.server = server;
 		notifier = NamedExecutors.singleThread(server.getName()+"-notify");
-		client = new NioClient(server.getName()+"-callback");
-		client.setConnectTimeout((int) CALL_TIMEOUT);
+		hub = Hubs.create(null);
 		executor = NamedExecutors.cached(server.getName()+"-callback");
 	}
 
@@ -354,15 +357,40 @@ public class Delegations implements Closeable {
 		e.write(args);
 		Rpc.finishRecord(e);
 		CompletableFuture<byte[]> reply = new CompletableFuture<byte[]>();
-		INioHandler handler = (connection, frame) -> {
-			byte[] b = new byte[frame.remaining()];
-			frame.get(b);
-			reply.complete(b);
-			connection.close();
+		HubProcessor processor = new HubProcessor() {
+			@Override
+			public void onConnect(HubConnection connection) {
+				// before the call is written, so the reply is read by records
+				connection.setDecoder(new FrameHubDecoder(new RecordMarkingDecoder(RECORD_LIMIT)));
+				try {
+					connection.write(e.array(), 0, e.size());
+				} catch (IOException ex) {
+					reply.completeExceptionally(ex);
+				}
+			}
+
+			@Override
+			public void onMessage(HubConnection connection, Object message) {
+				if( message != FrameHubDecoder.NOTHING ) {
+					ByteBuffer frame = (ByteBuffer) message;
+					byte[] b = new byte[frame.remaining()];
+					frame.get(b);
+					reply.complete(b);
+				}
+			}
+
+			@Override
+			public void onError(HubConnection connection, Throwable error) {
+				reply.completeExceptionally(error);
+			}
+
+			@Override
+			public void onClose(HubConnection connection) {
+				reply.completeExceptionally(new IOException("the client closed the connection without answering"));
+			}
 		};
-		INioConnection connection = client.connectAndWait(to, handler, new RecordMarkingDecoder(RECORD_LIMIT));
+		HubConnection connection = hub.connect(to.getAddress().getHostAddress(), to.getPort(), false, c2 -> processor, CALL_TIMEOUT);
 		try {
-			connection.write(ByteBuffer.wrap(e.array(), 0, e.size()));
 			XdrDecoder in = new XdrDecoder(reply.get(CALL_TIMEOUT, TimeUnit.MILLISECONDS));
 			if( in.readInt() != xid || in.readInt() != Rpc.REPLY ) {
 				throw new IllegalStateException("not the reply to the call");
@@ -386,6 +414,6 @@ public class Delegations implements Closeable {
 	public void close() {
 		executor.shutdownNow();
 		notifier.shutdownNow();
-		client.close();
+		hub.close();
 	}
 }

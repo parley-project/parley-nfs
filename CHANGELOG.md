@@ -10,6 +10,7 @@
   record is limited by `ioSize`, as before.
 - It is listed as a `ParleyServer` service, so parley-server-admin can install it. NFS's own settings (exports...)
   are not yet described to it.
+- **Callbacks to NFSv4.0 clients** (`CB_NULL`, `CB_RECALL`) go over a parley-core `Hub` (they used `NioClient`).
 
 ### Changed (2026-12-12: Authorizer and IdNumbers use the shared ExpiringCache)
 
