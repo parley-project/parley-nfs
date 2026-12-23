@@ -1,7 +1,7 @@
 # parley-nfs
 
 An NFS version 4.0 server ([RFC 7530](https://www.rfc-editor.org/rfc/rfc7530), XDR in
-[RFC 7531](https://www.rfc-editor.org/rfc/rfc7531)) built on parley-net's non-blocking `NioServer`.
+[RFC 7531](https://www.rfc-editor.org/rfc/rfc7531)) built on parley-net's `ParleyServer`.
 It shares one folder of any FileSource: a local folder, a memory file system, or any other
 parley-files provider.
 

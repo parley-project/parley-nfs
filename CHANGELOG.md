@@ -2,6 +2,15 @@
 
 ## parley-nfs 2.0.0 (unreleased)
 
+### Changed (2026-12-22: `NfsServer` is a `ParleyServer`)
+
+- **`NfsServer` extends `ParleyServer`** (it was a `NioServer`). A connection is an `NfsProcessor` that passes each
+  record to an `NfsHandler`. `workerThreads` still limits how many calls run at once.
+- **Settings:** the server has `ParleyServer`'s settings; `NioServer`'s own, such as `maxInputBuffer`, are gone. A
+  record is limited by `ioSize`, as before.
+- It is listed as a `ParleyServer` service, so parley-server-admin can install it. NFS's own settings (exports...)
+  are not yet described to it.
+
 ### Changed (2026-12-12: Authorizer and IdNumbers use the shared ExpiringCache)
 
 - The kept answers of `Authorizer` (permission answers, and who a caller is) and of `IdNumbers` (uid, gid and user name) now use `us.bringardner.parley.core.cache.ExpiringCache`. The time an answer is kept is still `cacheMillis`, at most 10,000 answers are kept for each kind, and an answer that said the registry was unavailable is still not kept. When the limit is reached the answer used least recently is dropped; before, the expired ones were pruned and then everything was dropped at once. The time is the monotonic clock, so a change to the system time no longer shifts it, and `clear()` also drops an answer that was being read while it ran.

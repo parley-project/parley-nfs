@@ -37,7 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import us.bringardner.parley.core.NamedExecutors;
@@ -45,11 +45,11 @@ import us.bringardner.parley.files.FileSource;
 import us.bringardner.parley.files.FileSourceFactory;
 import us.bringardner.parley.nfs.protocol.Nfs4;
 import us.bringardner.parley.nfs.rpc.RecordMarkingDecoder;
-import us.bringardner.parley.net.nio.NioServer;
+import us.bringardner.parley.net.server.ParleyServer;
 import us.bringardner.parley.net.server.ServerMain;
 
 /**
- * An NFS version 4.0 server (RFC 7530) on parley-net's non-blocking NioServer, sharing one
+ * An NFS version 4.0 server (RFC 7530) on parley-net's ParleyServer, sharing one
  * folder of any FileSource.
  * <p>
  * Settings, with the prefix {@value #PROPERTY_PREFIX}:
@@ -73,19 +73,19 @@ import us.bringardner.parley.net.server.ServerMain;
  *     access control list, by the caller's registry name, for read, write, list, create, delete and rename (D73); needs a user registry; default false</li>
  * <li>{@code delegations}: true to give clients read delegations (needs a callback address that works), default false; none are given while mirrorLocks is on</li>
  * <li>{@code ioSize}: the most bytes one READ returns or one WRITE takes, default 1 MiB</li>
- * <li>{@code workerThreads}: threads that run requests (file access blocks), default {@value #DEFAULT_WORKER_THREADS}</li>
+ * <li>{@code workerThreads}: requests that run at once (file access blocks), default {@value #DEFAULT_WORKER_THREADS}</li>
  * <li>{@code idmap}: properties file mapping AUTH_SYS uids to user names ({@link IdMap})</li>
  * <li>{@code anonymous}: the user that unmapped uids and AUTH_NONE are; unset refuses them</li>
  * <li>{@code authCacheTime}: how long a permission answer is kept, default 60s</li>
  * <li>{@code fileIdleTime}: how long an unused file stays open, default 30s</li>
  * </ul>
- * With a user registry (NioServer's provider setting, or {@link #setUserRegistry}) every request
+ * With a user registry (the server's provider setting, or {@link #setUserRegistry}) every request
  * is checked ({@link Authorizer}); without one the export is open to every client that can
  * connect, as a classic NFS export to a trusted network is (decision D5).
  *
  * @author Tony Bringardner
  */
-public class NfsServer extends NioServer {
+public class NfsServer extends ParleyServer {
 
 	/** READ_PLUS sends a run of at least this many zero bytes as a hole, not as data. */
 	public static final int READ_PLUS_MIN_HOLE = 4096;
@@ -173,7 +173,8 @@ public class NfsServer extends NioServer {
 			return size() > MAX_EXCLUSIVE;
 		}
 	};
-	private volatile ThreadPoolExecutor workers;
+	// how many calls may run at once: file access blocks, and each call can hold a large record
+	private volatile Semaphore workers = new Semaphore(DEFAULT_WORKER_THREADS, true);
 	private volatile ScheduledExecutorService timer;
 	private volatile Thread stopper;
 
@@ -198,7 +199,7 @@ public class NfsServer extends NioServer {
 		setPropertyPrefix(prefix);
 		setName(prefix);
 		setDefaultPort(defaultPort);
-		setHandlerFactory(() -> new NfsHandler(this));
+		setProcessorFactory(() -> new NfsProcessor(this));
 		new SecureRandom().nextBytes(writeVerifier);
 	}
 
@@ -230,7 +231,7 @@ public class NfsServer extends NioServer {
 	}
 
 	private synchronized void prepare() throws IOException {
-		shutdownExecutors();
+		shutdownTimer();
 		if( export == null && exports == null ) {
 			String names = getProperty(propertyName(PROPERTY_EXPORTS));
 			if( names != null && !names.trim().isEmpty() ) {
@@ -324,15 +325,7 @@ public class NfsServer extends NioServer {
 			logWarn("Server "+getName()+": no user registry, so every client that can connect may use "+describeExports());
 		}
 
-		final int record = ioSize+RECORD_OVERHEAD;
-		setDecoderFactory(() -> new RecordMarkingDecoder(record));
-		if( getProperty(propertyName(PROPERTY_MAX_INPUT_BUFFER)) == null ) {
-			setMaxInputBuffer(record+8);
-		}
-		int threads = getIntProperty(propertyName(PROPERTY_WORKER_THREADS), DEFAULT_WORKER_THREADS);
-		ThreadPoolExecutor w = NamedExecutors.fixed(getName()+"-worker", threads, Duration.ofSeconds(60));
-		workers = w;
-		setHandlerExecutor(w);
+		workers = new Semaphore(Math.max(1, getIntProperty(propertyName(PROPERTY_WORKER_THREADS), DEFAULT_WORKER_THREADS)), true);
 		long idle = getDuration(propertyName(PROPERTY_FILE_IDLE_TIME), DEFAULT_FILE_IDLE_TIME);
 		prepareNodes();
 		ScheduledExecutorService t = NamedExecutors.singleThreadScheduled(getName()+"-timer");
@@ -465,8 +458,8 @@ public class NfsServer extends NioServer {
 	}
 
 	/**
-	 * Stop accepting and close the connections (NioServer), then, once the server thread has
-	 * closed them (their last calls run on the workers), stop the workers and close the files.
+	 * Stop accepting and close the connections (ParleyServer), then, once the server thread has
+	 * closed them (after their last calls), close the files.
 	 * Returns at once.
 	 */
 	@Override
@@ -481,7 +474,7 @@ public class NfsServer extends NioServer {
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
-			shutdownExecutors();
+			shutdownTimer();
 			for (Export e : getExports()) {
 				try {
 					e.getNodes().close();
@@ -515,7 +508,7 @@ public class NfsServer extends NioServer {
 	}
 
 	/**
-	 * Wait until a {@link #stop()} has finished: the workers stopped and the files closed.
+	 * Wait until a {@link #stop()} has finished: the calls finished and the files closed.
 	 * @return false if it hadn't finished within the time
 	 */
 	public boolean awaitStopped(long millis) throws InterruptedException {
@@ -527,25 +520,25 @@ public class NfsServer extends NioServer {
 		return true;
 	}
 
-	private synchronized void shutdownExecutors() {
+	private synchronized void shutdownTimer() {
 		ScheduledExecutorService t = timer;
 		if( t != null ) {
 			t.shutdownNow();
 			timer = null;
 		}
-		ThreadPoolExecutor w = workers;
-		if( w != null ) {
-			w.shutdown();
-			try {
-				w.awaitTermination(5, TimeUnit.SECONDS);
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-			}
-			workers = null;
-		}
 	}
 
 	// ------------------------------------------------------------ for the handler and Compound
+
+	/** @return the largest record a connection takes */
+	int getRecordLimit() {
+		return ioSize+RECORD_OVERHEAD;
+	}
+
+	/** @return the permits of {@value #PROPERTY_WORKER_THREADS}: one for each call that is running */
+	Semaphore getWorkers() {
+		return workers;
+	}
 
 	/** @return the export of a server that has just one, else null */
 	public Export getExport() {

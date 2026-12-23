@@ -44,7 +44,7 @@ import us.bringardner.parley.net.nio.INioHandler;
 
 /**
  * One connection's RPC calls: each record is a call to the NFS program, answered with one
- * record. Calls run on the server's worker threads, one at a time per connection.
+ * record. Its {@link NfsProcessor} runs the calls, one at a time per connection.
  *
  * @author Tony Bringardner
  */
