@@ -24,6 +24,9 @@
  */
 package us.bringardner.parley.nfs.server;
 
+import java.util.concurrent.ConcurrentHashMap;
+import us.bringardner.parley.core.setting.SettingType;
+import us.bringardner.parley.core.setting.SettingDescriptor;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.security.SecureRandom;
@@ -201,6 +204,47 @@ public class NfsServer extends ParleyServer {
 		setDefaultPort(defaultPort);
 		setProcessorFactory(() -> new NfsProcessor(this));
 		new SecureRandom().nextBytes(writeVerifier);
+	}
+
+	/** The settings this server was given with {@link #applySettings}, by full name */
+	private final Map<String, String> applied = new ConcurrentHashMap<String, String>();
+
+	/** A setting given with {@link #applySettings} wins over the other places a property comes from. */
+	@Override
+	public String getProperty(String name, String defaultValue) {
+		// null while the base class is being made
+		String v = applied == null ? null : applied.get(name);
+		return v != null ? v : super.getProperty(name, defaultValue);
+	}
+
+	@Override
+	public List<SettingDescriptor> getSettingDescriptors() {
+		List<SettingDescriptor> ret = super.getSettingDescriptors();
+		ret.add(text(PROPERTY_EXPORT, "Shared folder",
+				"The folder to share: a path on this machine or a filesource: URL. Required, and it must already exist.", null));
+		ret.add(text(PROPERTY_EXPORT_NAME, "Export name", "The export's name in logs and permission checks.", DEFAULT_EXPORT_NAME));
+		ret.add(setting(PROPERTY_READ_ONLY, SettingType.TRUE_FALSE, "Read only", "Refuse every change to the shared folder.", "false"));
+		ret.add(text(PROPERTY_STATE_DIR, "State folder",
+				"A folder that remembers file handles, so they survive a restart. Without it clients can see stale handles after one.", null));
+		return ret;
+	}
+
+	private SettingDescriptor text(String key, String label, String description, String defaultValue) {
+		return setting(key, SettingType.TEXT, label, description, defaultValue);
+	}
+
+	private SettingDescriptor setting(String key, SettingType type, String label, String description, String defaultValue) {
+		String name = propertyName(key);
+		SettingDescriptor.Builder b = SettingDescriptor.builder(key, type)
+				.section("Shared folder")
+				.label(label)
+				.description(description)
+				.setter(value -> applied.put(name, value.trim()))
+				.getter(() -> getProperty(name, defaultValue == null ? "" : defaultValue));
+		if( defaultValue != null ) {
+			b.defaultValue(defaultValue);
+		}
+		return b.build();
 	}
 
 	/** NFS has no login: every call carries its credential. */

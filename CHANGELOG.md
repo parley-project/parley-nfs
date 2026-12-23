@@ -8,8 +8,8 @@
   record to an `NfsHandler`. `workerThreads` still limits how many calls run at once.
 - **Settings:** the server has `ParleyServer`'s settings; `NioServer`'s own, such as `maxInputBuffer`, are gone. A
   record is limited by `ioSize`, as before.
-- It is listed as a `ParleyServer` service, so parley-server-admin can install it. NFS's own settings (exports...)
-  are not yet described to it.
+- It is listed as a `ParleyServer` service, so parley-server-admin can install it.
+- **Admin settings:** the shared folder, export name, read only and state folder are described, so parley-server-admin shows them.
 - **Callbacks to NFSv4.0 clients** (`CB_NULL`, `CB_RECALL`) go over a parley-core `Hub` (they used `NioClient`).
 
 ### Changed (2026-12-12: Authorizer and IdNumbers use the shared ExpiringCache)
