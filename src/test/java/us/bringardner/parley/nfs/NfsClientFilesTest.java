@@ -39,6 +39,7 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import us.bringardner.parley.files.FileSource;
 import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
@@ -52,6 +53,7 @@ import us.bringardner.parley.nfs.server.Export;
 import us.bringardner.parley.nfs.server.NfsServer;
 
 /** What a FileSource needs of the client beyond its first slice (D87): attributes, SETATTR, ACCESS, links and open files. */
+@Tag("smoke")
 public class NfsClientFilesTest {
 
 	private static final String PREFIX = "test.nfs.cfiles";
