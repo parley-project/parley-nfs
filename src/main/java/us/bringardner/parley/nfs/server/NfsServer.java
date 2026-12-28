@@ -132,7 +132,7 @@ public class NfsServer extends ParleyServer {
 	public static final String SEC_KRB5P = "krb5p";
 	/** The most RPCSEC_GSS contexts kept; the one idle longest goes when there are more. */
 	static final int MAX_GSS_CONTEXTS = 4096;
-	/** Names the settings file ({@link ServerMain}); default parley-nfs.properties in Parley's CONF folder. */
+	/** Names the settings file ({@link ServerMain}); without it no file is read. */
 	public static final String CONFIG_PROPERTY = PROPERTY_PREFIX+".configFile";
 
 	public static final String DEFAULT_EXPORT_NAME = "export";
@@ -251,11 +251,6 @@ public class NfsServer extends ParleyServer {
 	@Override
 	protected boolean isLoginRequired() {
 		return false;
-	}
-
-	@Override
-	protected String getSettingsFileName() {
-		return "parley-nfs.properties";
 	}
 
 	@Override

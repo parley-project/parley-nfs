@@ -2,6 +2,10 @@
 
 ## parley-nfs 2.0.0 (unreleased)
 
+### Changed (2026-12-28: no default settings file)
+
+- `parley-nfs.properties` in Parley's settings folder is read only when `parley.nfs.configFile` names it.
+
 ### Changed (2026-12-22: `NfsServer` is a `ParleyServer`)
 
 - **`NfsServer` extends `ParleyServer`** (it was a `NioServer`). A connection is an `NfsProcessor` that passes each
