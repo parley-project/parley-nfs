@@ -2,10 +2,15 @@
 
 ## parley-nfs 2.0.0 (unreleased)
 
+### Changed (2026-12-28: the list of exports holds the folders)
+
+- `parley.nfs.exports` lists folders, each optionally as `name=folder`, and the new `parley.nfs.readOnlyExports`
+  names the read only ones. `parley.nfs.export.<name>` and `.readOnly` are gone.
+
 ### Added (2026-12-28: every NFS setting has a descriptor)
 
 - The server's settings all have descriptors, so `loadSettings()` gathers and checks them and an
-  administration tool can set them. The folders of a list of exports (`export.<name>`) are the exception.
+  administration tool can set them.
 
 ### Changed (2026-12-28: no default settings file)
 

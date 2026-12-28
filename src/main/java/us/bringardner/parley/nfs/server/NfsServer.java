@@ -38,6 +38,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
@@ -99,6 +101,8 @@ public class NfsServer extends ParleyServer {
 	public static final String PROPERTY_EXPORT = "export";
 	public static final String PROPERTY_EXPORT_NAME = "exportName";
 	public static final String PROPERTY_EXPORTS = "exports";
+	/** The names of the listed exports that are read only */
+	public static final String PROPERTY_READ_ONLY_EXPORTS = "readOnlyExports";
 	public static final String PROPERTY_HIDE_UNREADABLE = "hideUnreadableExports";
 	public static final String PROPERTY_READ_ONLY = "readOnly";
 	public static final String PROPERTY_DOMAIN = "domain";
@@ -227,9 +231,10 @@ public class NfsServer extends ParleyServer {
 		ret.add(text(PROPERTY_STATE_DIR, "State folder",
 				"A folder that remembers file handles, so they survive a restart. Without it clients can see stale handles after one.", null));
 
-		//  each export of the list is given by parley.nfs.export.<name> and .readOnly, which have no descriptor
-		ret.add(advanced(PROPERTY_EXPORTS, SettingType.LIST, "Shared folder", "Export names",
-				"Instead of one shared folder: the names of several. Each name's folder is export.<name>.", null));
+		ret.add(advanced(PROPERTY_EXPORTS, SettingType.LIST, "Shared folder", "Shared folders",
+				"Instead of one shared folder: several. Each is a folder, or name=folder. The name is otherwise the folder's last part.", null));
+		ret.add(advanced(PROPERTY_READ_ONLY_EXPORTS, SettingType.LIST, "Shared folder", "Read only exports",
+				"The names of the exports that refuse every change.", null));
 		ret.add(advanced(PROPERTY_HIDE_UNREADABLE, SettingType.TRUE_FALSE, "Shared folder", "Hide exports that can't be read",
 				"List only the exports the client may read.", "true"));
 
@@ -335,8 +340,11 @@ public class NfsServer extends ParleyServer {
 					throw new IOException(propertyName(PROPERTY_EXPORT)+" isn't set: it names the folder to share");
 				}
 				FileSource root = FileSourceFactory.getDefaultFactory().resolve(location.trim());
-				export = new Export(getProperty(propertyName(PROPERTY_EXPORT_NAME), DEFAULT_EXPORT_NAME).trim(), root,
-						getBooleanProperty(propertyName(PROPERTY_READ_ONLY), false));
+				String name = getProperty(propertyName(PROPERTY_EXPORT_NAME), DEFAULT_EXPORT_NAME).trim();
+				Set<String> readOnlyNames = readOnlyNames();
+				boolean readOnly = readOnlyNames.remove(name) || getBooleanProperty(propertyName(PROPERTY_READ_ONLY), false);
+				checkAllFound(readOnlyNames);
+				export = new Export(name, root, readOnly);
 			}
 		}
 		if( exports != null ) {
@@ -731,31 +739,79 @@ public class NfsServer extends ParleyServer {
 		return b.toString();
 	}
 
-	/** Make the exports from the {@code exports} setting. */
+	/**
+	 * Make the exports from the {@code exports} setting: each entry is a folder, shared under the folder's
+	 * last part, or {@code name=folder}.
+	 */
 	private void readExports(String names) throws IOException {
 		String single = getProperty(propertyName(PROPERTY_EXPORT));
 		if( single != null && !single.trim().isEmpty() ) {
 			throw new IOException(propertyName(PROPERTY_EXPORT)+" and "+propertyName(PROPERTY_EXPORTS)
-				+" are both set: use one folder, or a list of names");
+				+" are both set: use one folder, or a list of folders");
 		}
+		Set<String> readOnlyNames = readOnlyNames();
+		Set<String> found = new HashSet<String>();
+		boolean allReadOnly = getBooleanProperty(propertyName(PROPERTY_READ_ONLY), false);
 		List<Export> list = new ArrayList<Export>();
 		for (String n : names.split(",")) {
-			String name = n.trim();
-			if( name.isEmpty() ) {
+			String entry = n.trim();
+			if( entry.isEmpty() ) {
 				continue;
 			}
-			String key = propertyName(PROPERTY_EXPORT+"."+name);
-			String location = getProperty(key);
-			if( location == null || location.trim().isEmpty() ) {
-				throw new IOException(key+" isn't set: it names the folder to share as "+name);
+			String name = null;
+			String location = entry;
+			// a filesource: URL can have '=' in its query, so only a plain word before '=' is a name
+			int equals = entry.indexOf('=');
+			if( equals >= 0 && isName(entry.substring(0, equals)) ) {
+				name = entry.substring(0, equals).trim();
+				location = entry.substring(equals+1).trim();
+				if( name.isEmpty() || location.isEmpty() ) {
+					throw new IOException(propertyName(PROPERTY_EXPORTS)+": '"+entry+"' isn't name=folder");
+				}
+			} else if( isName(entry) && getProperty(propertyName(PROPERTY_EXPORT+"."+entry)) != null ) {
+				// the earlier form: a list of names. Don't take the name for a folder
+				throw new IOException(propertyName(PROPERTY_EXPORT+"."+entry)+" is no longer used: put the folder in "
+						+propertyName(PROPERTY_EXPORTS)+" as "+entry+"=<folder>");
 			}
-			FileSource root = FileSourceFactory.getDefaultFactory().resolve(location.trim());
-			list.add(new Export(name, root, getBooleanProperty(key+".readOnly", false)));
+			FileSource root = FileSourceFactory.getDefaultFactory().resolve(location);
+			if( name == null ) {
+				name = root.getName();
+				if( name == null || name.isEmpty() ) {
+					throw new IOException(location+" has no folder name: give it one as name=folder");
+				}
+			}
+			found.add(name);
+			list.add(new Export(name, root, allReadOnly || readOnlyNames.contains(name)));
 		}
 		if( list.isEmpty() ) {
 			throw new IOException(propertyName(PROPERTY_EXPORTS)+" names no export");
 		}
+		readOnlyNames.removeAll(found);
+		checkAllFound(readOnlyNames);
 		exports = list;
+	}
+
+	/** @return true if the text can be an export's name rather than a path or a URL */
+	private static boolean isName(String text) {
+		return text.indexOf('/') < 0 && text.indexOf('\\') < 0 && text.indexOf(':') < 0;
+	}
+
+	/** @return the names in the {@code readOnlyExports} setting */
+	private Set<String> readOnlyNames() {
+		Set<String> ret = new LinkedHashSet<String>();
+		for (String n : getProperty(propertyName(PROPERTY_READ_ONLY_EXPORTS), "").split(",")) {
+			if( !n.trim().isEmpty() ) {
+				ret.add(n.trim());
+			}
+		}
+		return ret;
+	}
+
+	/** A read only name that is no export would leave a folder writable: refuse it. */
+	private void checkAllFound(Set<String> unknown) throws IOException {
+		if( !unknown.isEmpty() ) {
+			throw new IOException(propertyName(PROPERTY_READ_ONLY_EXPORTS)+" names no export: "+String.join(", ", unknown));
+		}
 	}
 
 	/** Check the names, give each export its handle tag and make the folder of exports (once). */
@@ -772,7 +828,7 @@ public class NfsServer extends ParleyServer {
 				throw new IOException("The export name '"+e.getName()+"' can't be a folder name: "+ex.getMessage());
 			}
 			if( !names.add(e.getName()) ) {
-				throw new IOException("There are two exports named "+e.getName());
+				throw new IOException("There are two exports named "+e.getName()+": name one with name=folder");
 			}
 			int tag = (int) (NodeTable.hash(e.getName()) & 0x7fffffff);
 			if( tag == 0 || !tags.add(tag) ) {

@@ -12,7 +12,7 @@
 #
 # Settings (environment), each used only when set or given here a default:
 #   EXPORT_DIR   a folder to share as the export EXPORT_NAME: only when set (and no export is given with -D); without it
-#                the exports come from the settings file (parley.nfs.exports, parley.nfs.export.<name>)
+#                the exports come from the settings file (parley.nfs.exports)
 #   EXPORT_NAME  its name; the client mounts server:/<name>             (default docs, with EXPORT_DIR)
 #   IDMAP        file of uid.<number>=<user name> lines                 (parley.nfs.idmap)
 #   STATE_DIR    folder that keeps identities, lists and delegations    (parley.nfs.stateDir)
@@ -58,9 +58,9 @@ have() { local p; for p in "${PROPS[@]}"; do case "$p" in -D$1=*) return 0 ;; es
 OPTS=()
 # the export defaults only apply when no export setting is given here (an export given here, one or several, is used as it is)
 EXPORTS_GIVEN=false
-for p in "${PROPS[@]}"; do case "$p" in -Dparley.nfs.export=*|-Dparley.nfs.exports=*|-Dparley.nfs.export.*) EXPORTS_GIVEN=true ;; esac; done
+for p in "${PROPS[@]}"; do case "$p" in -Dparley.nfs.export=*|-Dparley.nfs.exports=*) EXPORTS_GIVEN=true ;; esac; done
 if [ -n "$EXPORT_DIR" ] && ! $EXPORTS_GIVEN; then
-	OPTS+=("-Dparley.nfs.exports=$EXPORT_NAME" "-Dparley.nfs.export.$EXPORT_NAME=$EXPORT_DIR")
+	OPTS+=("-Dparley.nfs.exports=$EXPORT_NAME=$EXPORT_DIR")
 fi
 [ -n "$IDMAP" ] && ! have parley.nfs.idmap && OPTS+=("-Dparley.nfs.idmap=$IDMAP")
 [ -n "$STATE_DIR" ] && ! have parley.nfs.stateDir && OPTS+=("-Dparley.nfs.stateDir=$STATE_DIR")

@@ -72,9 +72,8 @@ a settings file only when `parley.nfs.configFile` names one.
 | `parley.nfs.export` | none | The folder to share: a path on the default FileSource factory or a `filesource:` URL |
 | `parley.nfs.exportName` | export | Its name in logs and permission checks |
 | `parley.nfs.readOnly` | false | |
-| `parley.nfs.exports` | none | Instead of `export`: the names of several exports, comma separated (see below) |
-| `parley.nfs.export.<name>` | none | The folder to share as that export (a path or `filesource:` URL) |
-| `parley.nfs.export.<name>.readOnly` | false | |
+| `parley.nfs.exports` | none | Instead of `export`: several folders, comma separated, each a folder or `name=folder` (see below) |
+| `parley.nfs.readOnlyExports` | none | The names of the exports in `exports` that are read only |
 | `parley.nfs.hideUnreadableExports` | true | List in the folder of exports only the exports the client may read; false lists them all |
 | `parley.nfs.domain` | this host's DNS domain, else localdomain | The NFSv4 domain of owner names (user@domain); it must match the clients' |
 | `parley.nfs.leaseTime` | 90s | |
@@ -97,14 +96,16 @@ a settings file only when `parley.nfs.configFile` names one.
 ## More than one export
 
 `parley.nfs.export` shares one folder, which is what a client sees at `server:/`. To share several,
-list their names and give each a folder:
+list the folders:
 
 ```
-parley.nfs.exports=docs,media
-parley.nfs.export.docs=/srv/docs
-parley.nfs.export.media=/srv/media
-parley.nfs.export.media.readOnly=true
+parley.nfs.exports=/srv/docs,media=/disk2/files
+parley.nfs.readOnlyExports=media
 ```
+
+An export's name is the folder's last part (`docs` here). Write `name=folder` to choose another, which is
+needed when two folders end the same way. `readOnly=true` makes every export read only; a name in
+`readOnlyExports` that is no export stops the server from starting.
 
 A client then sees a read-only folder at `server:/` that holds one folder for each export, so
 `mount server:/` gives them all and `mount server:/docs` just one. Each export is a separate

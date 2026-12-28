@@ -10,8 +10,7 @@ parley.nfs.client.minorVersion
 parley.nfs.export
 parley.nfs.exportName
 parley.nfs.exports
-parley.nfs.export.*
-parley.nfs.export.*.readOnly
+parley.nfs.readOnlyExports
 parley.nfs.hideUnreadableExports
 parley.nfs.readOnly
 parley.nfs.domain

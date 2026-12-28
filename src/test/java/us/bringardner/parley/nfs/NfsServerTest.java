@@ -1050,9 +1050,8 @@ public class NfsServerTest {
 		KnownSettings known = KnownSettings.load().addPrefix(prefix);
 		Path folder = Files.createDirectory(tmp.resolve("docs"));
 		Properties values = new Properties();
-		values.setProperty(prefix+".exports", "docs");
-		values.setProperty(prefix+".export.docs", folder.toString());
-		values.setProperty(prefix+".export.docs.readOnly", "true");
+		values.setProperty(prefix+".exports", folder.toString());
+		values.setProperty(prefix+".readOnlyExports", "docs");
 		KnownSettings.RecordingProperties recording = new KnownSettings.RecordingProperties(values);
 		java.util.Properties savedProperties = System.getProperties();
 		recording.putAll(savedProperties);
@@ -1066,7 +1065,7 @@ public class NfsServerTest {
 		List<String> asked = new ArrayList<String>(recording.asked());
 		asked.removeIf(n -> !n.startsWith("parley."));
 		assertTrue(asked.contains(prefix+".leaseTime"), asked.toString());
-		assertTrue(asked.contains(prefix+".export.docs.readOnly"), asked.toString());
+		assertTrue(asked.contains(prefix+".readOnlyExports"), asked.toString());
 		assertTrue(asked.contains(prefix+".hideUnreadableExports"), asked.toString());
 		assertEquals(List.of(), known.undeclared(asked));
 		assertEquals(List.of(), known.undeclared(KnownSettings.settingConstants(NfsServer.class)));
@@ -1249,13 +1248,12 @@ public class NfsServerTest {
 	/** Decision D28: the settings name the exports; the old one-folder setting stays as it was. */
 	@Test
 	public void exportsFromSettings(@TempDir Path tmp) throws Exception {
-		Path a = Files.createDirectory(tmp.resolve("a"));
+		Path a = Files.createDirectory(tmp.resolve("docs"));
 		Path b = Files.createDirectory(tmp.resolve("b"));
 		Files.write(a.resolve("in-a"), new byte[3]);
-		property("test.nfs.set.exports", "docs, media");
-		property("test.nfs.set.export.docs", a.toString());
-		property("test.nfs.set.export.media", b.toString());
-		property("test.nfs.set.export.media.readOnly", "true");
+		// a folder is shared under its own name, or under the name before '='
+		property("test.nfs.set.exports", a+", media="+b);
+		property("test.nfs.set.readOnlyExports", "media");
 		server = new NfsServer("test.nfs.set", 0);
 		server.startAndWait(10000);
 		assertEquals(2, server.getExports().size());
@@ -1267,24 +1265,29 @@ public class NfsServerTest {
 		server.stop();
 		assertTrue(server.awaitStopped(10000));
 
-		// one folder and a list of names is a mistake
+		// one folder and a list is a mistake
 		property("test.nfs.set.export", a.toString());
-		NfsServer both = new NfsServer("test.nfs.set", 0);
-		try (ExpectedErrors quiet = new ExpectedErrors()) {
-			both.startAndWait(5000);
-			org.junit.jupiter.api.Assertions.fail("started");
-		} catch (IOException e) {
-			assertTrue(e.getMessage().contains("both set"), e.getMessage());
-		}
+		refused("both set");
 		System.clearProperty("test.nfs.set.export");
-		// a name with no folder
-		System.clearProperty("test.nfs.set.export.media");
-		NfsServer missing = new NfsServer("test.nfs.set", 0);
+		// a read only name that is no export would leave the folder writable
+		property("test.nfs.set.readOnlyExports", "media, medai");
+		refused("names no export: medai");
+		System.clearProperty("test.nfs.set.readOnlyExports");
+		// the earlier form, a list of names with a setting each
+		property("test.nfs.set.exports", "docs");
+		property("test.nfs.set.export.docs", a.toString());
+		refused("test.nfs.set.export.docs is no longer used");
+	}
+
+	/** The server of the {@code test.nfs.set} settings doesn't start, and says why. */
+	private void refused(String why) throws Exception {
+		NfsServer refused = new NfsServer("test.nfs.set", 0);
 		try (ExpectedErrors quiet = new ExpectedErrors()) {
-			missing.startAndWait(5000);
+			refused.startAndWait(5000);
+			refused.stop();
 			org.junit.jupiter.api.Assertions.fail("started");
 		} catch (IOException e) {
-			assertTrue(e.getMessage().contains("test.nfs.set.export.media"), e.getMessage());
+			assertTrue(e.getMessage().contains(why), e.getMessage());
 		}
 	}
 
