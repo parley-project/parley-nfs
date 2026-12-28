@@ -2,6 +2,11 @@
 
 ## parley-nfs 2.0.0 (unreleased)
 
+### Added (2026-12-28: every NFS setting has a descriptor)
+
+- The server's settings all have descriptors, so `loadSettings()` gathers and checks them and an
+  administration tool can set them. The folders of a list of exports (`export.<name>`) are the exception.
+
 ### Changed (2026-12-28: no default settings file)
 
 - `parley-nfs.properties` in Parley's settings folder is read only when `parley.nfs.configFile` names it.

@@ -221,11 +221,55 @@ public class NfsServer extends ParleyServer {
 	public List<SettingDescriptor> getSettingDescriptors() {
 		List<SettingDescriptor> ret = super.getSettingDescriptors();
 		ret.add(text(PROPERTY_EXPORT, "Shared folder",
-				"The folder to share: a path on this machine or a filesource: URL. Required, and it must already exist.", null));
+				"The folder to share: a path on this machine or a filesource: URL. It must already exist. Required unless several exports are listed.", null));
 		ret.add(text(PROPERTY_EXPORT_NAME, "Export name", "The export's name in logs and permission checks.", DEFAULT_EXPORT_NAME));
 		ret.add(setting(PROPERTY_READ_ONLY, SettingType.TRUE_FALSE, "Read only", "Refuse every change to the shared folder.", "false"));
 		ret.add(text(PROPERTY_STATE_DIR, "State folder",
 				"A folder that remembers file handles, so they survive a restart. Without it clients can see stale handles after one.", null));
+
+		//  each export of the list is given by parley.nfs.export.<name> and .readOnly, which have no descriptor
+		ret.add(advanced(PROPERTY_EXPORTS, SettingType.LIST, "Shared folder", "Export names",
+				"Instead of one shared folder: the names of several. Each name's folder is export.<name>.", null));
+		ret.add(advanced(PROPERTY_HIDE_UNREADABLE, SettingType.TRUE_FALSE, "Shared folder", "Hide exports that can't be read",
+				"List only the exports the client may read.", "true"));
+
+		ret.add(advanced(PROPERTY_ANONYMOUS, SettingType.TEXT, "Permissions", "Anonymous user",
+				"The user that unmapped uids and calls without a credential stand for. Empty: they are refused.", null));
+		ret.add(advanced(PROPERTY_IDMAP, SettingType.TEXT, "Permissions", "Id map file",
+				"A properties file of uid.<number>=<user name>.", null));
+		ret.add(advanced(PROPERTY_AUTH_CACHE_TIME, SettingType.TIME_SPAN, "Permissions", "Permission cache time",
+				"How long a permission answer is kept.", "60s"));
+		ret.add(advanced(PROPERTY_ENFORCE_MODES, SettingType.TRUE_FALSE, "Permissions", "Check file mode bits",
+				"Check the mode bits of files without an access control list, by the caller's name.", "false"));
+		ret.add(advanced(PROPERTY_SEC, SettingType.LIST, "Permissions", "Security flavors",
+				"Any of sys, krb5, krb5i and krb5p.", SEC_SYS));
+		ret.add(advanced(PROPERTY_KRB5_PRINCIPAL, SettingType.TEXT, "Permissions", "Kerberos principal",
+				"nfs/<host>@<REALM>. Needed for krb5.", null));
+		ret.add(advanced(PROPERTY_KRB5_KEYTAB, SettingType.TEXT, "Permissions", "Kerberos keytab",
+				"The file with the server's keys. Needed for krb5.", null));
+
+		ret.add(advanced(PROPERTY_DOMAIN, SettingType.TEXT, "Protocol", "NFSv4 domain",
+				"The domain of owner names (user@domain); it must match the clients'. Empty: this host's.", null));
+		ret.add(advanced(PROPERTY_MINOR_VERSION, SettingType.WHOLE_NUMBER, "Protocol", "Highest minor version",
+				"2, 1 or 0: the highest NFSv4 minor version served.", "2"));
+		ret.add(advanced(PROPERTY_LEASE_TIME, SettingType.TIME_SPAN, "Protocol", "Lease time", "At least 1s.", "90s"));
+		ret.add(advanced(PROPERTY_DELEGATIONS, SettingType.TRUE_FALSE, "Protocol", "Read delegations",
+				"Give clients read delegations.", "false"));
+		ret.add(advanced(PROPERTY_WRITE_DELEGATIONS, SettingType.TRUE_FALSE, "Protocol", "Write delegations",
+				"Give write delegations too. Needs read delegations.", "false"));
+		ret.add(advanced(PROPERTY_MIRROR_LOCKS, SettingType.TRUE_FALSE, "Protocol", "Hold locks as file locks",
+				"Hold the clients' byte-range locks as file locks too. No delegations are then given.", "false"));
+
+		ret.add(advanced(PROPERTY_IO_SIZE, SettingType.WHOLE_NUMBER, "Performance", "Largest read or write",
+				"Bytes, at least 4096.", String.valueOf(DEFAULT_IO_SIZE)));
+		ret.add(advanced(PROPERTY_WORKER_THREADS, SettingType.WHOLE_NUMBER, "Performance", "Worker threads",
+				"Threads that run requests.", String.valueOf(DEFAULT_WORKER_THREADS)));
+		ret.add(advanced(PROPERTY_FILE_IDLE_TIME, SettingType.TIME_SPAN, "Performance", "Idle file time",
+				"How long an unused file stays open.", "30s"));
+		ret.add(advanced(PROPERTY_MAX_NODES, SettingType.WHOLE_NUMBER, "Performance", "Files kept in memory",
+				"The most per export.", String.valueOf(NodeTable.DEFAULT_MAX_NODES)));
+		ret.add(advanced(PROPERTY_REPLAY_CACHE_SIZE, SettingType.WHOLE_NUMBER, "Performance", "Replies kept",
+				"Replies kept for a client that sends a call again; 0 for none.", String.valueOf(DEFAULT_REPLAY_CACHE_SIZE)));
 		return ret;
 	}
 
@@ -234,9 +278,19 @@ public class NfsServer extends ParleyServer {
 	}
 
 	private SettingDescriptor setting(String key, SettingType type, String label, String description, String defaultValue) {
+		return builder(key, type, "Shared folder", label, description, defaultValue).build();
+	}
+
+	private SettingDescriptor advanced(String key, SettingType type, String section, String label, String description,
+			String defaultValue) {
+		return builder(key, type, section, label, description, defaultValue).advanced(true).build();
+	}
+
+	private SettingDescriptor.Builder builder(String key, SettingType type, String section, String label, String description,
+			String defaultValue) {
 		String name = propertyName(key);
 		SettingDescriptor.Builder b = SettingDescriptor.builder(key, type)
-				.section("Shared folder")
+				.section(section)
 				.label(label)
 				.description(description)
 				.setter(value -> applied.put(name, value.trim()))
@@ -244,7 +298,7 @@ public class NfsServer extends ParleyServer {
 		if( defaultValue != null ) {
 			b.defaultValue(defaultValue);
 		}
-		return b.build();
+		return b;
 	}
 
 	/** NFS has no login: every call carries its credential. */
